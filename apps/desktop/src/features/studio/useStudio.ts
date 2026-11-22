@@ -259,6 +259,14 @@ export function useStudio(options: StudioOptions = {}): Studio {
     setMixer({ volumesDb: Array(trackCount).fill(0), mute: Array(trackCount).fill(false), solo: Array(trackCount).fill(false) });
     gainsApplied.current = Array(trackCount).fill(1);
 
+    // Waveforms: all requested at once, alongside the setup below (not after it).
+    Promise.all([backend.studioPeaks(-1), ...Array.from({ length: trackCount }, (_, i) => backend.studioPeaks(i))]).then(
+      ([mix, ...tracks]) => {
+        if (handledLoad.current === loadId) setPeaks({ loadId, mix: mix!, tracks });
+      },
+      fail,
+    );
+
     (async () => {
       if (songId != null) {
         const record = await backend.studioGetSong(songId);
@@ -276,10 +284,6 @@ export function useStudio(options: StudioOptions = {}): Studio {
         }
       }
       backend.outputInfo().then(setOutputInfo, () => {});
-      const mix = await backend.studioPeaks(-1);
-      const tracks: Uint8Array[] = [];
-      for (let i = 0; i < trackCount; i++) tracks.push(await backend.studioPeaks(i));
-      setPeaks({ loadId, mix, tracks });
     })().catch(fail);
   }, [status, fail]);
 

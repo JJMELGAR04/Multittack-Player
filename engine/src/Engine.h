@@ -67,6 +67,11 @@ public:
     /** Decodes a song in the background (low priority) so that a later
         loadSong() with the same tracks starts instantly. Empty = forget it. */
     bool preloadSong (std::vector<TrackRequest> tracks);
+    /** Keeps several songs decoded in RAM (a whole setlist), decoded one after
+        another in the given order (most urgent first). Songs not in the list
+        are freed; the song that is replaced stays ready if it is in the list.
+        Stops when everything would use more than half the RAM. Empty = forget all. */
+    bool preloadSongs (std::vector<std::vector<TrackRequest>> songs);
     /** Folder for decoded audio (empty = no cache) and its size limit. */
     void setCache (juce::File dir, juce::int64 maxBytes);
     /** Lighter time-stretch / key change; re-installs the current song (keeps position). */
@@ -97,8 +102,13 @@ private:
 
     void harvestLoader();
     void harvestPreload();
+    void collectPreload();
+    void startNextPreload();
+    void stashCurrentSong();
+    juce::var preloadStatus() const;
     void installSong (SongPtr newSong, std::vector<std::vector<juce::uint8>> peaks, std::vector<juce::uint8> mix);
     void harvestAnalysis();
+    void retireAnalysis();
     void startAnalysis (double bpm, double downbeat, int beatsPerBar);
     void updateBusTrims();
     bool openDevice (const DeviceChoice& choice, juce::String& error);
@@ -130,13 +140,21 @@ private:
     juce::File cacheDir;
     juce::int64 cacheMaxBytes = 0;
 
-    // Next song decoded ahead of time (setlists).
+    // Songs decoded ahead of time (the setlist of Live Mode).
+    struct Preloaded
+    {
+        std::vector<TrackRequest> requests;
+        SongPtr song;
+        std::vector<std::vector<juce::uint8>> peaks;
+        std::vector<juce::uint8> mix; // empty = computed when asked
+    };
+    std::vector<std::vector<TrackRequest>> preloadWanted; // in decoding order
+    std::vector<Preloaded> preloaded;
     std::unique_ptr<SongLoader> preloader;
-    std::vector<TrackRequest> preloadRequests;
-    SongPtr preloadedSong;
-    std::vector<std::vector<juce::uint8>> preloadedPeaks;
-    std::vector<juce::uint8> preloadedMix;
-    std::string preloadState = "idle";
+    std::vector<TrackRequest> preloaderRequests;
+    std::vector<std::vector<TrackRequest>> preloadFailed; // not retried
+    bool preloadNoRoom = false;
+    std::vector<TrackRequest> installedRequests; // tracks of `song` (empty = unknown)
     std::vector<float> trackGains;
     double reloadPosition = 0.0, reloadTempo = 1.0, reloadTranspose = 0.0;
     bool reloadPlaying = false;
@@ -156,6 +174,7 @@ private:
     float mainTrim = 1.0f, monitorTrim = 1.0f;
 
     std::unique_ptr<AnalysisJob> analysis;
+    std::vector<std::unique_ptr<AnalysisJob>> retiredAnalyses; // stopping on their own
     std::string analysisState = "pending";
     int analysisRevision = 0;
     analysis::Tempo detectedTempo;

@@ -253,8 +253,22 @@ lp_result lp_engine_preload_song (lp_engine* engine, const char* request_json)
     if (engine == nullptr || request_json == nullptr)
         return LP_ERR_INVALID_ARGUMENT;
     return guarded (engine, [&] {
+        const auto parsed = juce::JSON::parse (juce::String::fromUTF8 (request_json));
+        if (const auto* songs = parsed.getProperty ("songs", {}).getArray())
+        {
+            // {"songs":[{"tracks":[...]}, ...]}: a whole setlist, most urgent first.
+            std::vector<std::vector<liveplayer::TrackRequest>> list;
+            for (const auto& s : *songs)
+            {
+                std::vector<liveplayer::TrackRequest> requests;
+                if (! parseTrackRequests (engine, s, requests, false))
+                    return LP_ERR_INVALID_ARGUMENT;
+                list.push_back (std::move (requests));
+            }
+            return engine->impl.preloadSongs (std::move (list)) ? LP_OK : LP_ERR_INTERNAL;
+        }
         std::vector<liveplayer::TrackRequest> requests;
-        if (! parseTrackRequests (engine, juce::JSON::parse (juce::String::fromUTF8 (request_json)), requests, true))
+        if (! parseTrackRequests (engine, parsed, requests, true))
             return LP_ERR_INVALID_ARGUMENT;
         return engine->impl.preloadSong (std::move (requests)) ? LP_OK : LP_ERR_INTERNAL;
     });

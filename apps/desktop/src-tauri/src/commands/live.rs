@@ -28,18 +28,23 @@ pub fn transport_set_loop(engine: State<'_, Engine>, start_sec: f64, end_sec: f6
     Ok(engine.set_loop(start_sec, end_sec)?)
 }
 
-/// Decodes a library song in the background so that opening it is instant
-/// (the next song of a setlist). `None` forgets the preloaded song.
+/// Decodes library songs in the background and keeps them in RAM so that
+/// opening any of them is instant (the setlist of Live Mode, most urgent
+/// first). Songs not listed are freed; an empty list forgets them all.
 #[tauri::command]
-pub fn studio_preload_song(engine: State<'_, Engine>, db: State<'_, DbState>, song_id: Option<i64>) -> CommandResult<()> {
-    let Some(id) = song_id else {
-        return Ok(engine.preload_song(&[])?);
-    };
-    let song = lock(&db)?.get_song(id)?.ok_or_else(|| CommandError::invalid(format!("no existe la canción {id}")))?;
-    if song.tracks.iter().any(|t| !std::path::Path::new(&t.file_path).is_file()) {
-        return Ok(()); // missing files: it will report the error when opened
+pub fn studio_preload_song(engine: State<'_, Engine>, db: State<'_, DbState>, song_ids: Vec<i64>) -> CommandResult<()> {
+    let mut songs = Vec::new();
+    {
+        let db = lock(&db)?;
+        for id in song_ids {
+            let Some(song) = db.get_song(id)? else { continue };
+            if song.tracks.is_empty() || song.tracks.iter().any(|t| !std::path::Path::new(&t.file_path).is_file()) {
+                continue; // missing files: it will report the error when opened
+            }
+            songs.push(track_requests(&song));
+        }
     }
-    Ok(engine.preload_song(&track_requests(&song))?)
+    Ok(engine.preload_songs(&songs)?)
 }
 
 // ---- Key changes ---------------------------------------------------------------

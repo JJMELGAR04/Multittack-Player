@@ -362,6 +362,11 @@ pub struct PreloadStatus {
     pub tracks: u32,
     #[serde(default)]
     pub memory_mb: Option<f64>,
+    /// Setlist songs already in RAM / songs wanted (the current one not counted).
+    #[serde(default)]
+    pub ready: u32,
+    #[serde(default)]
+    pub total: u32,
 }
 
 fn static_str(ptr: *const std::ffi::c_char) -> String {
@@ -743,6 +748,18 @@ impl Engine {
         // SAFETY: valid engine pointer and NUL-terminated string; owning thread.
         self.map(unsafe { ffi::lp_engine_preload_song(self.raw.as_ptr(), c.as_ptr()) })
     }
+
+    /// Keeps several songs decoded in RAM (a whole setlist), decoded one after
+    /// another in this order; songs not listed are freed. Empty = forget all.
+    pub fn preload_songs(&self, songs: &[Vec<TrackRequest>]) -> Result<(), EngineError> {
+        self.check_thread()?;
+        let list: Vec<_> = songs.iter().filter(|s| !s.is_empty()).map(|s| serde_json::json!({ "tracks": s })).collect();
+        let request =
+            if list.is_empty() { serde_json::json!({ "tracks": [] }) } else { serde_json::json!({ "songs": list }) }.to_string();
+        let c = CString::new(request).map_err(|_| EngineError::InvalidArgument(": ruta con carácter NUL".into()))?;
+        // SAFETY: valid engine pointer and NUL-terminated string; owning thread.
+        self.map(unsafe { ffi::lp_engine_preload_song(self.raw.as_ptr(), c.as_ptr()) })
+    }
 }
 
 impl Drop for Engine {
@@ -967,5 +984,33 @@ mod tests {
         assert_eq!(st.state, "ready", "a preloaded song is installed without waiting");
         assert_eq!(st.song.unwrap().tracks.len(), 1);
         assert_eq!(st.preload.unwrap().state, "idle");
+
+        // A whole setlist in RAM: every song loads instantly, also going back.
+        let tone_only: Vec<TrackRequest> = vec![TrackRequest { name: "Tone".into(), ..tracks[0].clone() }];
+        let setlist = vec![tracks.clone(), tone_only.clone(), next.clone()];
+        engine.preload_songs(&setlist).unwrap();
+        let wait_ready = |what: &str| {
+            for _ in 0..400 {
+                let p = engine.song_status().unwrap().preload.unwrap();
+                if p.state == "ready" {
+                    return p;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            panic!("setlist preload did not finish ({what})");
+        };
+        let p = wait_ready("start");
+        assert_eq!((p.ready, p.total), (2, 2), "the current song is not counted");
+        for song in [&tracks, &tone_only, &next, &tracks] {
+            engine.load_song(song, None, 4).unwrap();
+            let st = engine.song_status().unwrap();
+            assert_eq!(st.state, "ready", "a setlist song is installed without waiting");
+            assert_eq!(st.song.unwrap().tracks.len(), song.len());
+            let p = st.preload.unwrap();
+            assert_eq!((p.state.as_str(), p.ready, p.total), ("ready", 2, 2), "the song left stays in RAM");
+        }
+        engine.preload_songs(&[]).unwrap();
+        let p = engine.song_status().unwrap().preload.unwrap();
+        assert_eq!((p.state.as_str(), p.total), ("idle", 0));
     }
 }

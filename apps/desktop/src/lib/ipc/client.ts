@@ -138,7 +138,8 @@ export const backend = {
   setLoop: (startSec: number, endSec: number) => call<void>("transport_set_loop", { startSec, endSec }),
   setTranspose: (semitones: number) => call<void>("transport_set_transpose", { semitones }),
   saveTranspose: (songId: number, semitones: number) => call<void>("studio_save_transpose", { songId, semitones }),
-  preloadSong: (songId: number | null) => call<void>("studio_preload_song", { songId }),
+  /** Keeps these songs decoded in RAM (most urgent first); [] frees them. */
+  preloadSongs: (songIds: number[]) => call<void>("studio_preload_song", { songIds }),
 
   // Song Editor
   setSongDetails: (songId: number, details: SongDetails) => call<void>("studio_set_song_details", { songId, details }),
