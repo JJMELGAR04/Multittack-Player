@@ -226,7 +226,7 @@ export interface EngineSongStatus {
   song?: LoadedSong | null;
   analysis?: SongAnalysis | null;
   /** Next song decoded ahead of time (setlists). */
-  preload?: { state: "idle" | "loading" | "ready" | "skipped" | "error"; tracks: number; memoryMb?: number | null } | null;
+  preload?: { state: "idle" | "loading" | "ready" | "skipped" | "error"; tracks: number; memoryMb?: number | null; ready?: number; total?: number } | null;
 }
 
 export interface StudioStatus {

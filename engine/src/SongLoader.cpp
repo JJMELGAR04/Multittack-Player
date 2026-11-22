@@ -585,6 +585,13 @@ void SongLoader::run()
         roles.push_back (t.role);
     auto mixOverview = computeMixPeaks (*data, roles);
 
+    // Bus peaks for the level trims, so installing the song does not have to scan it.
+    std::vector<int> buses;
+    for (const auto& t : data->tracks)
+        buses.push_back (t.bus);
+    data->busPeaks[0] = computeBusPeak (*data, buses, busMain);
+    data->busPeaks[1] = computeBusPeak (*data, buses, busMonitor);
+
     data->loadSeconds = (juce::Time::getMillisecondCounter() - startedMs) / 1000.0;
     {
         std::scoped_lock lock (mutex);

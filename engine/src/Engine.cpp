@@ -1,5 +1,6 @@
 #include "Engine.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -101,6 +102,7 @@ Engine::~Engine()
     loader.reset();
     preloader.reset();
     analysis.reset();
+    retiredAnalyses.clear();
     if (callbackAttached)
         deviceManager.removeAudioCallback (&player);
     deviceManager.closeAudioDevice();
@@ -542,24 +544,32 @@ bool Engine::loadSong (std::vector<TrackRequest> tracks, double bpm, int beats)
 
     loader.reset(); // cancels a load in progress
     loaderIsReload = false;
-    harvestPreload();
+    collectPreload();
     const double deviceRate = deviceManager.getCurrentAudioDevice()->getCurrentSampleRate();
-    if (preloadedSong != nullptr && preloadRequests == tracks && std::abs (preloadedSong->sampleRate - deviceRate) < 0.5)
+    const auto hit = std::find_if (preloaded.begin(), preloaded.end(), [&] (const Preloaded& p) {
+        return p.requests == tracks && std::abs (p.song->sampleRate - deviceRate) < 0.5;
+    });
+    if (hit != preloaded.end())
     {
         // Decoded in advance: installed right away, no waiting between songs.
+        auto ready = std::move (*hit);
+        preloaded.erase (hit);
         songRequests = tracks;
         pendingBpmHint = bpm > 0.0 ? bpm : 0.0;
         pendingBeatsPerBar = juce::jlimit (1, 16, beats);
         currentLoadId = nextLoadId++;
         loadError.clear();
-        auto ready = std::move (preloadedSong);
-        auto peaks = std::move (preloadedPeaks);
-        auto mix = std::move (preloadedMix);
-        preloadedSong = nullptr;
-        preloadRequests.clear();
-        preloadState = "idle";
-        installSong (std::move (ready), std::move (peaks), std::move (mix));
+        stashCurrentSong();
+        installedRequests = tracks;
+        installSong (std::move (ready.song), std::move (ready.peaks), std::move (ready.mix));
         return true;
+    }
+    if (preloader != nullptr && preloaderRequests == tracks)
+    {
+        // Half decoded in the background: load it now at full speed instead
+        // (the tracks already decoded come from the disk cache).
+        preloader.reset();
+        preloaderRequests.clear();
     }
     songRequests = tracks;
     pendingBpmHint = bpm > 0.0 ? bpm : 0.0;
@@ -607,40 +617,73 @@ void Engine::harvestLoader()
             auto peaks = loader->takeTrackPeaks();
             auto mix = loader->takeMixPeaks();
             loader.reset();
+            stashCurrentSong();
+            installedRequests = songRequests;
             installSong (std::move (newSong), std::move (peaks), std::move (mix));
             return;
         }
     }
 }
 
+static bool containsRequests (const std::vector<std::vector<TrackRequest>>& list, const std::vector<TrackRequest>& tracks)
+{
+    return std::find (list.begin(), list.end(), tracks) != list.end();
+}
+
 bool Engine::preloadSong (std::vector<TrackRequest> tracks)
 {
-    preloader.reset();
-    if (tracks.empty())
+    std::vector<std::vector<TrackRequest>> songs;
+    if (! tracks.empty())
+        songs.push_back (std::move (tracks));
+    return preloadSongs (std::move (songs));
+}
+
+bool Engine::preloadSongs (std::vector<std::vector<TrackRequest>> songs)
+{
+    std::vector<std::vector<TrackRequest>> wanted;
+    for (auto& s : songs)
+        if (! s.empty() && ! containsRequests (wanted, s))
+            wanted.push_back (std::move (s));
+
+    if (wanted.empty())
     {
-        preloadedSong = nullptr;
-        preloadedPeaks.clear();
-        preloadedMix.clear();
-        preloadRequests.clear();
-        preloadState = "idle";
+        preloader.reset();
+        preloaderRequests.clear();
+        preloaded.clear();
+        preloadWanted.clear();
+        preloadFailed.clear();
+        preloadNoRoom = false;
         return true;
     }
     if (! openDefaultOutput())
         return false;
-    if (tracks == preloadRequests && (preloadedSong != nullptr || preloader != nullptr))
-        return true;
-    if (tracks == songRequests && song != nullptr)
-        return true; // already the current song
-    preloadedSong = nullptr;
-    preloadRequests = tracks;
-    preloadState = "loading";
-    preloader = std::make_unique<SongLoader> (std::move (tracks), deviceManager.getCurrentAudioDevice()->getCurrentSampleRate(), 0, cacheDir, cacheMaxBytes);
-    // Low priority: decoding must never compete with the song that is playing.
-    preloader->startThread (juce::Thread::Priority::low);
+
+    collectPreload();
+    preloadWanted = std::move (wanted);
+    preloadNoRoom = false; // the songs (and the free room) may have changed
+    preloadFailed.erase (std::remove_if (preloadFailed.begin(), preloadFailed.end(),
+                                         [&] (const auto& r) { return ! containsRequests (preloadWanted, r); }),
+                         preloadFailed.end());
+    preloaded.erase (std::remove_if (preloaded.begin(), preloaded.end(),
+                                     [&] (const Preloaded& p) { return ! containsRequests (preloadWanted, p.requests); }),
+                     preloaded.end());
+    if (preloader != nullptr && ! containsRequests (preloadWanted, preloaderRequests))
+    {
+        preloader.reset();
+        preloaderRequests.clear();
+    }
+    startNextPreload();
     return true;
 }
 
 void Engine::harvestPreload()
+{
+    collectPreload();
+    startNextPreload();
+}
+
+/** Takes a finished background decode (without starting the next one). */
+void Engine::collectPreload()
 {
     if (preloader == nullptr)
         return;
@@ -649,32 +692,116 @@ void Engine::harvestPreload()
         return;
     if (phase == SongLoader::Phase::failed)
     {
-        preloadState = "error";
+        preloadFailed.push_back (preloaderRequests);
         preloader.reset();
+        preloaderRequests.clear();
         return;
     }
-    auto next = preloader->getSong();
-    preloadedPeaks = preloader->takeTrackPeaks();
-    preloadedMix = preloader->takeMixPeaks();
+    Preloaded entry;
+    entry.requests = std::move (preloaderRequests);
+    entry.song = preloader->getSong();
+    entry.peaks = preloader->takeTrackPeaks();
+    entry.mix = preloader->takeMixPeaks();
     preloader.reset();
+    preloaderRequests.clear();
 
-    // Keep it only if both songs fit comfortably in RAM.
+    // Keep it only if everything in RAM stays under half of it.
+    size_t bytes = entry.song->memoryBytes() + (song != nullptr ? song->memoryBytes() : 0);
+    for (const auto& p : preloaded)
+        bytes += p.song->memoryBytes();
     const double totalMB = (double) juce::SystemStats::getMemorySizeInMegabytes();
-    const double needMB = (double) (next->memoryBytes() + (song != nullptr ? song->memoryBytes() : 0)) / (1024.0 * 1024.0);
-    if (totalMB > 0 && needMB > 0.5 * totalMB)
+    if (totalMB > 0 && (double) bytes / (1024.0 * 1024.0) > 0.5 * totalMB)
     {
-        preloadedPeaks.clear();
-        preloadedMix.clear();
-        preloadState = "skipped";
+        preloadNoRoom = true; // the rest of the setlist loads from disk when chosen
         return;
     }
-    preloadedSong = std::move (next);
-    preloadState = "ready";
+    preloaded.push_back (std::move (entry));
+}
+
+/** Starts decoding the first wanted song that is not ready yet (one at a time). */
+void Engine::startNextPreload()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+    if (preloader != nullptr || preloadNoRoom || device == nullptr)
+        return;
+    if (loader != nullptr)
+        return; // the song being opened gets the disk and CPU first
+    const double rate = device->getCurrentSampleRate();
+    preloaded.erase (std::remove_if (preloaded.begin(), preloaded.end(),
+                                     [&] (const Preloaded& p) { return std::abs (p.song->sampleRate - rate) >= 0.5; }),
+                     preloaded.end());
+    for (const auto& w : preloadWanted)
+    {
+        if (song != nullptr && w == installedRequests && std::abs (song->sampleRate - rate) < 0.5)
+            continue; // the current song
+        if (containsRequests (preloadFailed, w))
+            continue;
+        if (std::any_of (preloaded.begin(), preloaded.end(), [&] (const Preloaded& p) { return p.requests == w; }))
+            continue;
+        preloaderRequests = w;
+        preloader = std::make_unique<SongLoader> (w, rate, 0, cacheDir, cacheMaxBytes);
+        // Low priority: decoding must never compete with the song that is playing.
+        preloader->startThread (juce::Thread::Priority::low);
+        return;
+    }
+}
+
+/** The song about to be replaced stays in RAM if the setlist still wants it
+    (going back to it is then instant too). */
+void Engine::stashCurrentSong()
+{
+    if (song == nullptr || installedRequests.empty() || ! containsRequests (preloadWanted, installedRequests))
+        return;
+    if (std::any_of (preloaded.begin(), preloaded.end(), [&] (const Preloaded& p) { return p.requests == installedRequests; }))
+        return;
+    Preloaded entry;
+    entry.requests = installedRequests;
+    entry.song = song;
+    entry.peaks = trackPeaks;
+    bool sameRoles = trackRoles.size() == song->tracks.size();
+    for (size_t i = 0; sameRoles && i < trackRoles.size(); ++i)
+        sameRoles = trackRoles[i] == song->tracks[i].role;
+    if (sameRoles && ! mixPeaksDirty)
+        entry.mix = mixPeaks;
+    preloaded.push_back (std::move (entry));
+}
+
+juce::var Engine::preloadStatus() const
+{
+    int total = 0, ready = 0;
+    double memoryMB = 0.0;
+    bool failed = false;
+    for (const auto& w : preloadWanted)
+    {
+        if (song != nullptr && w == installedRequests)
+            continue;
+        ++total;
+        if (std::any_of (preloaded.begin(), preloaded.end(), [&] (const Preloaded& p) { return p.requests == w; }))
+            ++ready;
+        failed = failed || containsRequests (preloadFailed, w);
+    }
+    for (const auto& p : preloaded)
+        memoryMB += (double) p.song->memoryBytes() / (1024.0 * 1024.0);
+
+    const char* state = preloader != nullptr ? "loading"
+                       : preloadNoRoom        ? "skipped"
+                       : failed               ? "error"
+                       : total > 0 && ready == total ? "ready"
+                       : total > 0 && loader != nullptr ? "loading"
+                                                        : "idle";
+    auto* p = new juce::DynamicObject();
+    p->setProperty ("state", juce::String (state));
+    p->setProperty ("tracks", (int) preloaderRequests.size());
+    if (! preloaded.empty())
+        p->setProperty ("memoryMB", memoryMB);
+    p->setProperty ("ready", ready);
+    p->setProperty ("total", total);
+    return juce::var (p);
 }
 
 void Engine::installSong (SongPtr newSong, std::vector<std::vector<juce::uint8>> peaks, std::vector<juce::uint8> mix)
 {
-    analysis.reset();
+    retireAnalysis();
     trackPeaks = std::move (peaks);
     mixPeaks = std::move (mix);
 
@@ -686,7 +813,6 @@ void Engine::installSong (SongPtr newSong, std::vector<std::vector<juce::uint8>>
     player.setSong (newSong);
     if (callbackAttached)
         deviceManager.addAudioCallback (&player);
-
     song = std::move (newSong); // the previous song is freed here, on the control thread
     trackRoles.clear();
     trackBuses.clear();
@@ -695,7 +821,7 @@ void Engine::installSong (SongPtr newSong, std::vector<std::vector<juce::uint8>>
         trackRoles.push_back (t.role);
         trackBuses.push_back (t.bus);
     }
-    mixPeaksDirty = false;
+    mixPeaksDirty = mixPeaks.empty(); // a song kept in RAM may come without its overview
     trackGains.assign (song->tracks.size(), 1.0f);
     updateBusTrims();
     bpmHint = pendingBpmHint;
@@ -708,7 +834,7 @@ void Engine::installSong (SongPtr newSong, std::vector<std::vector<juce::uint8>>
 
 void Engine::startAnalysis (double bpm, double downbeat, int beats)
 {
-    analysis.reset();
+    retireAnalysis();
     analysisState = "running";
     std::vector<analysis::TrackRole> roles;
     for (int r : trackRoles)
@@ -717,8 +843,23 @@ void Engine::startAnalysis (double bpm, double downbeat, int beats)
     analysis->startThread (juce::Thread::Priority::low);
 }
 
+/** Stops the analysis of the previous song without waiting for it: the
+    thread finishes on its own (it keeps its own reference to the song) and is
+    freed later, so changing songs never stalls on it. */
+void Engine::retireAnalysis()
+{
+    if (analysis != nullptr)
+    {
+        analysis->signalThreadShouldExit();
+        retiredAnalyses.push_back (std::move (analysis));
+    }
+}
+
 void Engine::harvestAnalysis()
 {
+    retiredAnalyses.erase (std::remove_if (retiredAnalyses.begin(), retiredAnalyses.end(),
+                                           [] (const auto& a) { return ! a->isThreadRunning(); }),
+                           retiredAnalyses.end());
     if (analysis == nullptr)
         return;
     if (analysis->failed.load())
@@ -779,8 +920,12 @@ void Engine::updateBusTrims()
     // (and clip). Lower each bus just enough for its peak to sit at -1 dBFS.
     // Pure gain: dynamics and tone are untouched. Never boosts.
     constexpr float target = 0.891f; // -1 dBFS
+    bool ownRouting = song->busPeaks[0] >= 0.0f && trackBuses.size() == song->tracks.size();
+    for (size_t i = 0; ownRouting && i < trackBuses.size(); ++i)
+        ownRouting = trackBuses[i] == song->tracks[i].bus;
     auto trimFor = [&] (int bus) {
-        const float peak = computeBusPeak (*song, trackBuses, bus);
+        // The song's own routing was measured while loading (in the background).
+        const float peak = ownRouting ? song->busPeaks[bus == busMonitor ? 1 : 0] : computeBusPeak (*song, trackBuses, bus);
         return peak > target ? target / peak : 1.0f;
     };
     mainTrim = trimFor (busMain);
@@ -849,6 +994,7 @@ void Engine::finishRateReload()
     mixPeaks = loader->takeMixPeaks();
     loader.reset();
     loaderIsReload = false;
+    installedRequests.clear(); // re-decoded with the session's routing: not kept for later
     reinstall (std::move (newSong));
 }
 
@@ -889,14 +1035,7 @@ juce::String Engine::getSongStatusJson()
     root->setProperty ("progress", loader != nullptr ? (double) loader->getProgress() : (loadState == "ready" ? 1.0 : 0.0));
     root->setProperty ("error", juce::String (loadError));
     root->setProperty ("loadId", (juce::int64) currentLoadId);
-    {
-        auto* p = new juce::DynamicObject();
-        p->setProperty ("state", juce::String (preloadState));
-        p->setProperty ("tracks", (int) preloadRequests.size());
-        if (preloadedSong != nullptr)
-            p->setProperty ("memoryMB", (double) preloadedSong->memoryBytes() / (1024.0 * 1024.0));
-        root->setProperty ("preload", juce::var (p));
-    }
+    root->setProperty ("preload", preloadStatus());
 
     if (song != nullptr)
     {

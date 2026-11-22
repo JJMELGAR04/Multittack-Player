@@ -18,6 +18,17 @@ function itemKeyLabel(key: string, semitones: number): string {
   return semitones ? `Tono ${to} (${formatSemitones(semitones)})` : `Tono ${key}`;
 }
 
+/** Top-bar note on how much of the setlist is already in memory. */
+function preloadLabel(p: { state: string; ready?: number; total?: number } | null | undefined): string {
+  if (!p) return "";
+  const count = p.total ? ` ${p.ready ?? 0}/${p.total}` : "";
+  if (p.state === "loading") return `Cargando setlist en memoria…${count}`;
+  if (p.state === "ready") return `Setlist en memoria ✓${count}`;
+  if (p.state === "skipped") return `Sin memoria para todo el setlist (${p.ready ?? 0}/${p.total ?? 0} listas)`;
+  if (p.state === "error") return `Algunas canciones no se pudieron preparar${count}`;
+  return "";
+}
+
 /** Big stage clock that moves smoothly between transport polls. */
 function Clock({ studio, bpm, downbeat, beats }: { studio: ReturnType<typeof useStudio>; bpm: number | null; downbeat: number; beats: number }) {
   const timeRef = useRef<HTMLSpanElement>(null);
@@ -127,12 +138,17 @@ export function LivePage() {
     else loadIndex(i);
   };
 
-  // Once the song is ready, decode the next one of the setlist in the background.
+  // Keep the whole setlist decoded in RAM so that changing songs is instant:
+  // the next ones first, then the earlier ones; the song playing is listed too
+  // so it stays ready after leaving it. Waits while a song is being opened.
   const loadedId = view.loaded ? song?.id : undefined;
   useEffect(() => {
-    if (!native || loadedId === undefined || playingIndex === null) return;
-    const next = items[playingIndex + 1];
-    void backend.preloadSong(next ? next.songId : null).catch(() => {});
+    if (!native) return;
+    if (playingIndex !== null && loadedId === undefined) return;
+    const at = playingIndex ?? -1;
+    const order = [...items.slice(at + 1), ...items.slice(0, Math.max(0, at)).reverse(), ...(playingIndex !== null && items[playingIndex] ? [items[playingIndex]] : [])];
+    const ids = [...new Set(order.map((i) => i.songId))];
+    void backend.preloadSongs(ids).catch(() => {});
   }, [native, loadedId, playingIndex, items]);
 
   // ---- Parts: jump at the next bar / end of part, loop ----
@@ -269,7 +285,7 @@ export function LivePage() {
           </select>
         </label>
         <span className="text-[11px] text-ink-400" data-preload={preload ?? "idle"}>
-          {preload === "loading" ? "Preparando la siguiente…" : preload === "ready" ? "Siguiente lista ✓" : preload === "skipped" ? "Sin memoria para preparar la siguiente" : ""}
+          {preloadLabel(studio.status?.engine.preload)}
         </span>
         <button
           type="button"

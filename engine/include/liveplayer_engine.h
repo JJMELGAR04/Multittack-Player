@@ -300,9 +300,11 @@ lp_result lp_engine_set_loop(lp_engine* engine, double start_sec, double end_sec
 
 /**
  * Decodes a song in the background (low priority, same JSON as
- * lp_engine_load_song) so that loading it later is instant. Only one song is
- * kept; it is dropped if both songs would use more than half the RAM.
- * {"tracks":[]} forgets it. State in lp_engine_get_song_status ("preload").
+ * lp_engine_load_song) so that loading it later is instant.
+ * {"songs":[{"tracks":[...]}, ...]} keeps a whole setlist in RAM (decoded one
+ * after another in that order; the replaced song stays if it is listed).
+ * Decoding stops when everything would use more than half the RAM.
+ * {"tracks":[]} forgets everything. State in lp_engine_get_song_status ("preload").
  */
 lp_result lp_engine_preload_song(lp_engine* engine, const char* request_json);
 

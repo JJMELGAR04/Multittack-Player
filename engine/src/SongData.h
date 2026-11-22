@@ -40,6 +40,7 @@ struct SongData
 
     double loadSeconds = 0.0; // how long loading took
     int cachedTracks = 0;     // tracks that came from the cache
+    float busPeaks[2] = { -1.0f, -1.0f }; // main / monitor peak with the tracks' own buses (-1 = unknown)
 
     size_t memoryBytes() const noexcept
     {
