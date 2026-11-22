@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 project(liveplayer_engine
-    VERSION 1.0.0
+    VERSION 1.0.1
     DESCRIPTION "LIVEPLAYER native real-time audio engine"
     LANGUAGES C CXX)
 

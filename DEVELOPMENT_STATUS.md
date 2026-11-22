@@ -5,7 +5,7 @@
 | **Fase actual** | **FASE 7 — INSTALADORES PARA COMPARTIR LA APP** |
 | **Estado** | Instalador de Windows listo y probado en este equipo. **Fusionada en `main` a pedido del usuario (2026-11-18).** ⏳ Pendiente: la prueba de instalación desde cero en otra computadora, junto con el usuario, y la versión de Mac |
 | **Rama** | `feature/phase-7-installers` (fusionada en `main`) |
-| **Versión** | **1.0.0** |
+| **Versión** | **1.0.1** |
 | **Fecha** | 2026-11-17 |
 | **Fases anteriores** | Fases 1 a 6 ✅ (informes en [`docs/fases/`](docs/fases/)) |
 
@@ -35,7 +35,7 @@ Leyenda: ✅ Implementado y probado · ⏳ Pendiente
 
 | Funcionalidad | Estado | Evidencia |
 |---|---|---|
-| **Instalador de Windows** `LIVEPLAYER_1.0.0_x64-setup.exe` (212 MB): instala **sin internet** (trae WebView2 dentro) y **sin contraseña de administrador**; acceso en el menú Inicio (y en el Escritorio, opción marcada al terminar) | ✅ | Compilado con `npm run installer` |
+| **Instalador de Windows** `LIVEPLAYER_1.0.1_x64-setup.exe` (212 MB): instala **sin internet** (trae WebView2 dentro) y **sin contraseña de administrador**; acceso en el menú Inicio (y en el Escritorio, opción marcada al terminar) | ✅ | Compilado con `npm run installer` |
 | **La app no depende de nada de esta computadora**: el runtime de C++ de Microsoft va dentro del `.exe` (antes necesitaba `MSVCP140.dll`, que un Windows recién instalado puede no tener) | ✅ | `dumpbin /dependents`: solo DLL que trae Windows 10/11 |
 | La app instalada usa su propia carpeta de datos y **actualizar no borra la biblioteca** | ✅ | Arranque de la versión final con una carpeta de datos limpia: crea biblioteca, copia diaria y registro («LIVEPLAYER 1.0.0 iniciado») |
 | **Guía de instalación** [`docs/INSTALAR.md`](docs/INSTALAR.md): con la USB (Windows y Mac, avisos de app no firmada) y **desde el repositorio de GitHub** | ✅ | |

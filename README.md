@@ -4,7 +4,7 @@
 
 Carga las pistas de cada canción (batería, bajo, teclados, voces, click, cues…), mézclalas, marca sus partes (intro, estrofa, coro, puente) y tócalas en vivo con el click y los cues por los in-ears de la banda y la música por la consola.
 
-**Gratis, sin internet y sin suscripciones.** Windows y Mac. Versión **1.0.0**.
+**Gratis, sin internet y sin suscripciones.** Windows y Mac. Versión **1.0.1**.
 
 ![Multitrack Studio tocando una canción: pistas con su forma de onda, partes de colores encima y el mezclador abajo](docs/img/studio.png)
 
@@ -100,7 +100,7 @@ LIVEPLAYER guarda solo una copia diaria de tu biblioteca. Para llevarla a otra c
 
 **[Guía de instalación completa](docs/INSTALAR.md)**
 
-- **Con la USB**: copia el instalador a la computadora e instálalo. En Windows es `LIVEPLAYER_1.0.0_x64-setup.exe` y en Mac un `.dmg`. Después la USB ya no hace falta.
+- **Con la USB**: copia el instalador a la computadora e instálalo. En Windows es `LIVEPLAYER_1.0.1_x64-setup.exe` y en Mac un `.dmg`. Después la USB ya no hace falta.
 - **Desde este repositorio**: instala las herramientas gratuitas que indica la guía y luego:
 
   ```bash
