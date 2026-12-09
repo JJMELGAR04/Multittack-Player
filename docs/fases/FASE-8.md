@@ -45,7 +45,7 @@ Leyenda: ✅ Implementado y probado · ⏳ Pendiente
 | El separador se incluye en el instalador. Si faltan los modelos, la app funciona igual y el botón queda desactivado con una explicación | ✅ | |
 | `node tools/fetch-stem-separator.mjs` y `tools/stems/export_models.py` para preparar el separador desde el repositorio | ✅ | Exportador probado; ONNX vs PyTorch: diferencia 3·10⁻⁵ |
 | Licencias: Demucs (MIT, Meta), ONNX Runtime (MIT, Microsoft) y runtime de C++ en *Acerca de* y en `THIRD_PARTY_NOTICES.md` | ✅ | Prueba de Rust + E2E |
-| Descarga de los modelos desde GitHub Releases (`stem-models-v1`) para quien compile desde el repositorio | ⏳ | **Requiere aprobación del usuario** para publicar los archivos en el repositorio |
+| Descarga de los modelos desde GitHub Releases (`stem-models-v1`) para quien compile desde el repositorio | ✅ | Publicados con aprobación del usuario (2026-12-09); descargados de nuevo y comprobados por SHA-256 |
 
 ## Mediciones (laptop i5-7200U, 2 núcleos, solo procesador)
 

@@ -20,5 +20,5 @@
 
 ## Pendiente
 1. ~~Escuchar y aprobar la fase~~ ✅ aprobada (2026-12-09).
-2. **Decisión del usuario:** ¿publicar los dos modelos (290 MB) en GitHub Releases (`stem-models-v1`)? Así, quien compile desde el repositorio los descarga solo, sin instalar Python.
+2. ~~Publicar los modelos~~ ✅ publicados en GitHub Releases (`stem-models-v1`): quien compile desde el repositorio los descarga solo, sin Python.
 3. Sigue pendiente desde la fase 7: la prueba de instalación desde cero junto con el usuario y la versión de Mac.
