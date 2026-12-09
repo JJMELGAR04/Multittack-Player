@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Fase actual** | **FASE 8 — SEPARADOR DE PISTAS («Separar canción»)** |
-| **Estado** | Implementada y probada en este equipo. ⏳ **Esperando la aprobación del usuario** para fusionarla en `main` |
+| **Estado** | ✅ **Aprobada por el usuario** y fusionada en `main` |
 | **Rama** | `feature/phase-8-stem-separator` |
-| **Versión** | 1.0.1 (se sube al aprobar) |
+| **Versión** | 1.1.0 |
 | **Fecha** | 2026-12-09 |
 | **Fases anteriores** | Fases 1 a 7 ✅ (informes en [`docs/fases/`](docs/fases/)) |
 
@@ -19,6 +19,6 @@
 - Pruebas: typecheck ✅ · Vitest 51/51 ✅ · Rust ✅ · separación de punta a punta con modelos reales ✅ · **E2E 129/129** ✅
 
 ## Pendiente
-1. **Escuchar** `MUSICA/Separado con la app - Misery Business/` (sobre todo *Prueba - sin bateria con click.wav*) y aprobar la fase.
+1. ~~Escuchar y aprobar la fase~~ ✅ aprobada (2026-12-09).
 2. **Decisión del usuario:** ¿publicar los dos modelos (290 MB) en GitHub Releases (`stem-models-v1`)? Así, quien compile desde el repositorio los descarga solo, sin instalar Python.
 3. Sigue pendiente desde la fase 7: la prueba de instalación desde cero junto con el usuario y la versión de Mac.

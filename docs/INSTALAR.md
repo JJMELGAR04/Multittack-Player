@@ -15,7 +15,7 @@ Una vez instalada, **la app queda completa en la computadora**: no necesita la U
 
 ### Windows
 
-1. Conecta la USB y **copia** `LIVEPLAYER_1.0.1_x64-setup.exe` a la computadora (por ejemplo, al Escritorio o a Descargas).
+1. Conecta la USB y **copia** `LIVEPLAYER_1.1.0_x64-setup.exe` a la computadora (por ejemplo, al Escritorio o a Descargas).
 2. Abre el archivo copiado con doble clic.
 3. Si aparece **«Windows protegió su PC»**: pulsa **«Más información»** y luego **«Ejecutar de todas formas»**.
    Sale porque la app no está firmada (firmar cuesta dinero). Es normal y solo pasa con el instalador.
@@ -27,8 +27,8 @@ Listo: ya puedes sacar la USB y borrar el instalador que copiaste.
 ### Mac
 
 1. Elige el archivo correcto según tu Mac ( › **Acerca de esta Mac**):
-   - **Chip Apple M1, M2, M3, M4…** → `LIVEPLAYER_1.0.1_aarch64.dmg`
-   - **Procesador Intel** → `LIVEPLAYER_1.0.1_x64.dmg`
+   - **Chip Apple M1, M2, M3, M4…** → `LIVEPLAYER_1.1.0_aarch64.dmg`
+   - **Procesador Intel** → `LIVEPLAYER_1.1.0_x64.dmg`
 2. Copia el `.dmg` de la USB a la Mac y ábrelo con doble clic.
 3. **Arrastra LIVEPLAYER a la carpeta Aplicaciones** en la ventana que aparece.
 4. Expulsa el disco «LIVEPLAYER» (y la USB). Ya puedes borrar el `.dmg`.
@@ -81,8 +81,8 @@ npm run installer
 
 La primera vez tarda bastante (de 10 a 30 minutos): compila el motor de audio y la app. Al terminar, el instalador queda en la carpeta **`instaladores/`**:
 
-- Windows: `instaladores/LIVEPLAYER_1.0.1_x64-setup.exe`
-- Mac: `instaladores/LIVEPLAYER_1.0.1_<aarch64 o x64>.dmg`
+- Windows: `instaladores/LIVEPLAYER_1.1.0_x64-setup.exe`
+- Mac: `instaladores/LIVEPLAYER_1.1.0_<aarch64 o x64>.dmg`
 
 Instálalo como en la [sección 1](#1-con-la-usb-o-un-archivo-compartido). Ese mismo archivo se puede pasar por USB a otras computadoras con el mismo sistema.
 

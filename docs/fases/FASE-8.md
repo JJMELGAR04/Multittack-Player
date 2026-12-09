@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Fase actual** | **FASE 8 — SEPARADOR DE PISTAS («Separar canción»)** |
-| **Estado** | Implementada y probada. ⏳ **Esperando la aprobación del usuario** |
+| **Estado** | ✅ **Aprobada por el usuario** (2026-12-09) y fusionada en `main` · versión 1.1.0 |
 | **Rama** | `feature/phase-8-stem-separator` |
 | **Fecha** | 2026-12-09 |
 | **Fases anteriores** | Fases 1 a 7 ✅ |

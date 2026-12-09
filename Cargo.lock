@@ -1876,7 +1876,7 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "liveplayer-db"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -1886,7 +1886,7 @@ dependencies = [
 
 [[package]]
 name = "liveplayer-desktop"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "liveplayer-db",
  "liveplayer-engine",
@@ -1903,7 +1903,7 @@ dependencies = [
 
 [[package]]
 name = "liveplayer-engine"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cmake",
  "serde",
@@ -1913,7 +1913,7 @@ dependencies = [
 
 [[package]]
 name = "liveplayer-stems"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "liveplayer-engine",
  "ort",
