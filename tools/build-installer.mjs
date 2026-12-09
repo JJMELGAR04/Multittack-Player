@@ -60,6 +60,13 @@ if (isWin && !existsSync(join(root, "third_party/asio/ASIOSDK/common/iasiodrv.h"
   if (r.status !== 0) console.warn("Aviso: no se pudo descargar el SDK de ASIO; la app se compila solo con WASAPI.");
 }
 
+// 2b. Stem separator (models + ONNX Runtime). Without them the app still
+//     builds; only "Separar canción" is disabled.
+{
+  const r = spawnSync(process.execPath, [join(root, "tools/fetch-stem-separator.mjs")], { cwd: root, stdio: "inherit" });
+  if (r.status !== 0) console.warn("Aviso: el separador de pistas no se incluirá en este instalador.");
+}
+
 // 3. JavaScript dependencies.
 if (!existsSync(join(root, "node_modules"))) run("npm", ["ci"]);
 

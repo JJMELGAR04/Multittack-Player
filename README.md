@@ -16,6 +16,7 @@ Carga las pistas de cada canción (batería, bajo, teclados, voces, click, cues�
 |---|---|
 | 🎚️ **Multitrack Studio** | Abre una canción y escucha todas sus pistas juntas. Volumen de cada pista hasta +8 dB, silenciar (M) y solo (S). La mezcla se guarda con la canción. |
 | ⏱️ **Tempo y tono** | Cambia el tempo sin cambiar el tono, y el tono medio tono arriba o abajo sin cambiar el tempo. **El click y los cues nunca cambian de tono**, y las voces conservan su timbre natural. |
+| ✂️ **Separar canción** | ¿Solo tienes el MP3 de la canción? LIVEPLAYER la separa en **Batería, Bajo, Voz, Guitarra, Piano y Otros**, y le crea un **Click** al tempo. Se hace en tu computadora, gratis y sin internet. Está pensado para que al silenciar la batería no quede batería en las otras pistas. |
 | 🧩 **Song Editor** | Marca dónde empieza y termina cada parte de la canción. Puedes escribir el tiempo exacto (con centésimas) o marcar mientras suena con la tecla **M**. Corrige el nombre y el instrumento de cada pista. |
 | 📋 **Setlists** | Arma la lista de cada servicio o concierto: orden, tono de cada canción para ese día y notas para la banda. |
 | 🔴 **Live Mode** | La pantalla para tocar. Saltos entre partes **sin cortes y a tiempo**, bucles, tono en vivo y bloqueo contra toques accidentales. **Nunca pasa sola a la siguiente canción.** |
@@ -44,6 +45,16 @@ Carga las pistas de cada canción (batería, bajo, teclados, voces, click, cues�
 **Songs › Importar canción**, o arrastra el `.zip` o la carpeta a la ventana. Revisa que cada pista tenga el instrumento correcto, elige el tono original y pulsa **Guardar canción**.
 
 ![Songs: la biblioteca de canciones con tono, BPM, compás, duración y pistas](docs/img/songs.png)
+
+### 1b. Separar una canción completa
+**Songs › Separar canción**: elige el MP3 o WAV de la canción y el compás, y pulsa **Separar**. En una laptop tarda aproximadamente el doble de lo que dura la canción. Puedes cerrar la ventana y seguir usando la app mientras tanto, pero no toques en vivo con esa computadora hasta que termine. Al terminar se abre la misma revisión que al importar: escucha cada pista y pulsa **Guardar canción**.
+
+Cómo lo hace:
+1. Un modelo especializado en batería saca la batería de la canción completa.
+2. Otro modelo separa el resto en voz, bajo, guitarra, piano y otros.
+3. El click sale del tempo de la batería y el bajo.
+
+Los modelos son Demucs v4, de Meta, con licencia MIT. Las dos guitarras quedan juntas en una sola pista, y los coros van junto con la voz.
 
 ### 2. Mezclar en Multitrack Studio
 - Busca la canción en el buscador de arriba a la izquierda.

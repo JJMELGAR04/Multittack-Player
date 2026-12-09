@@ -86,6 +86,15 @@ La primera vez tarda bastante (de 10 a 30 minutos): compila el motor de audio y 
 
 Instálalo como en la [sección 1](#1-con-la-usb-o-un-archivo-compartido). Ese mismo archivo se puede pasar por USB a otras computadoras con el mismo sistema.
 
+**Separador de pistas.** `npm run installer` también prepara el separador con `node tools/fetch-stem-separator.mjs`. Descarga ONNX Runtime de Microsoft y los modelos Demucs, y en Windows copia el runtime de C++ de las Build Tools. Si los modelos no se pueden descargar, se crean con Python 3.11:
+
+```bash
+python -m pip install -r tools/stems/requirements.txt
+python tools/stems/export_models.py apps/desktop/src-tauri/resources/stems
+```
+
+Sin los modelos la app se compila y funciona igual; solo el botón **Separar canción** queda desactivado. El instalador con el separador pesa unos 200 MB más (418 MB en Windows).
+
 **Para actualizar** a una versión nueva del repositorio:
 
 ```bash

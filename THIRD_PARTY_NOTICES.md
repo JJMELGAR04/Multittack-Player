@@ -17,6 +17,10 @@ LIVEPLAYER incluye los siguientes componentes. Todos son gratuitos y se pueden r
 | React, React DOM, React Router | MIT | Meta Platforms, Inc. y colaboradores; Remix Software Inc. |
 | lucide-react | ISC | Lucide Contributors |
 | Tailwind CSS | MIT | Tailwind Labs, Inc. |
+| Demucs v4 — modelos htdemucs_ft (batería) y htdemucs_6s, convertidos a ONNX (separador de pistas) | MIT | Copyright (c) Meta Platforms, Inc. and affiliates |
+| ONNX Runtime 1.31.1 (separador de pistas) | MIT | Copyright (c) Microsoft Corporation |
+| Runtime de Microsoft Visual C++ (msvcp140, vcruntime140; junto al separador, solo Windows) | Licencia de Microsoft (redistribuible gratis) | Microsoft Corporation |
+| ort, rustfft | MIT / Apache-2.0 | pyke.io y colaboradores; Allen Welkie, Elliott Mahler y colaboradores |
 | rusqlite, serde, serde_json, thiserror, zip y demás crates de Rust | MIT / Apache-2.0 | Sus respectivos autores |
 | SQLite | Dominio público | D. Richard Hipp y colaboradores |
 | Microsoft Edge WebView2 (instalador incluido en Windows) | Licencia de Microsoft (redistribuible gratis) | Microsoft Corporation |

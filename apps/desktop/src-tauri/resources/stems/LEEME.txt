@@ -1,0 +1,16 @@
+Separador de pistas de LIVEPLAYER
+=================================
+
+Esta carpeta se instala junto con la app y contiene:
+
+  htdemucs_ft_drums.onnx   modelo especialista en batería (Demucs v4, Meta, licencia MIT)
+  htdemucs_6s.onnx         modelo de 6 fuentes (Demucs v4, Meta, licencia MIT)
+  onnxruntime.dll          ONNX Runtime 1.31.1 (Microsoft, licencia MIT)
+  msvcp140*.dll, vcruntime140*.dll
+                           runtime de C++ de Microsoft (redistribuible gratuito)
+
+Los archivos grandes no se guardan en git. Para obtenerlos:
+
+  node tools/fetch-stem-separator.mjs
+
+Si faltan, la app funciona igual; solo el botón «Separar canción» queda desactivado.

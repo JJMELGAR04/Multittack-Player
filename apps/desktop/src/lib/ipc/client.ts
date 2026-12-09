@@ -19,6 +19,7 @@ import type {
   ImportCommit,
   ImportDraft,
   ImportTrack,
+  StemStatus,
   Meters,
   LibrarySong,
   TrackMix,
@@ -120,6 +121,12 @@ export const backend = {
   importPreview: (tracks: ImportTrack[]) => call<void>("studio_import_preview", { tracks }),
   importCommit: (commit: ImportCommit) => call<SongRecord>("studio_import_commit", { commit }),
   importCancel: (extractedDir: string | null) => call<void>("studio_import_cancel", { extractedDir }),
+
+  // Stem separator
+  stemsStatus: () => call<StemStatus>("stems_status"),
+  stemsStart: (path: string, timeSignature: TimeSignature) => call<void>("stems_start", { path, timeSignature }),
+  stemsCancel: () => call<void>("stems_cancel"),
+  stemsDismiss: () => call<void>("stems_dismiss"),
   studioSaveSections: (songId: number, sections: SectionRecord[]) =>
     call<void>("studio_save_sections", { songId, sections }),
   studioSaveTempo: (songId: number, tempo: SongTempo) => call<void>("studio_save_tempo", { songId, tempo }),

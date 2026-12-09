@@ -70,6 +70,8 @@ export interface Studio {
   /** Index of the track being auditioned alone, or null. */
   soloTrack: number | null;
   startImport: (paths: string[]) => Promise<void>;
+  /** Review dialog for a ready draft (e.g. a finished stem separation). */
+  openImportDraft: (draft: ImportDraft) => Promise<void>;
   previewSolo: (index: number | null) => void;
   commitImport: (commit: ImportCommit) => Promise<void>;
   cancelImport: () => void;
@@ -443,11 +445,11 @@ export function useStudio(options: StudioOptions = {}): Studio {
 
   // ---- Import ------------------------------------------------------------
 
-  const startImport = useCallback(
-    async (paths: string[]) => {
+  /** Shows the review dialog for a draft (an import, or a finished separation). */
+  const openImportDraft = useCallback(
+    async (draft: ImportDraft) => {
       try {
         setError(null);
-        const draft = await backend.importInspect(paths);
         if (draft.existingSongId != null) {
           afterOpen(await backend.studioOpenSong(draft.existingSongId));
           return;
@@ -464,6 +466,18 @@ export function useStudio(options: StudioOptions = {}): Studio {
       }
     },
     [afterOpen, fail],
+  );
+
+  const startImport = useCallback(
+    async (paths: string[]) => {
+      try {
+        setError(null);
+        await openImportDraft(await backend.importInspect(paths));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [openImportDraft, fail],
   );
 
   const previewSolo = useCallback(
@@ -680,6 +694,7 @@ export function useStudio(options: StudioOptions = {}): Studio {
     importDraft,
     soloTrack,
     startImport,
+    openImportDraft,
     previewSolo,
     commitImport,
     cancelImport,

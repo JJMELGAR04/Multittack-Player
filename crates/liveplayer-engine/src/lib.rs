@@ -775,6 +775,81 @@ impl Drop for Engine {
     }
 }
 
+// ---- Offline tools (no engine instance; any thread) --------------------------
+
+/// A whole file decoded to stereo float.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DecodedAudio {
+    pub left: Vec<f32>,
+    pub right: Vec<f32>,
+    pub sample_rate: f64,
+}
+
+/// Decodes a whole audio file at `sample_rate` (same decoder, MP3 delay
+/// compensation and resampler as song loading). Safe from any thread.
+pub fn decode_file(path: &std::path::Path, sample_rate: f64) -> Result<DecodedAudio, EngineError> {
+    let c = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| EngineError::InvalidArgument(": ruta inválida".into()))?;
+    let mut audio = ffi::lp_audio { left: std::ptr::null_mut(), right: std::ptr::null_mut(), frames: 0, sample_rate: 0.0 };
+    let mut err = vec![0u8; 512];
+    // SAFETY: valid NUL-terminated path, out struct and error buffer of the stated size.
+    let code = unsafe { ffi::lp_decode_file(c.as_ptr(), sample_rate, &mut audio, err.as_mut_ptr().cast(), err.len()) };
+    if code != ffi::LP_OK {
+        let msg = CStr::from_bytes_until_nul(&err).map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        return Err(if code == ffi::LP_ERR_INVALID_ARGUMENT {
+            EngineError::InvalidState(if msg.is_empty() { "no se pudo abrir el archivo".into() } else { msg })
+        } else {
+            EngineError::Internal(msg)
+        });
+    }
+    let n = audio.frames.max(0) as usize;
+    // SAFETY: on success the engine returns two arrays of `frames` floats, freed below.
+    let out = unsafe {
+        DecodedAudio {
+            left: std::slice::from_raw_parts(audio.left, n).to_vec(),
+            right: std::slice::from_raw_parts(audio.right, n).to_vec(),
+            sample_rate: audio.sample_rate,
+        }
+    };
+    // SAFETY: releases the arrays allocated by lp_decode_file.
+    unsafe { ffi::lp_audio_free(&mut audio) };
+    Ok(out)
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TempoEstimate {
+    pub valid: bool,
+    pub bpm: f64,
+    pub confidence: f64,
+    pub beat_offset_sec: f64,
+    pub downbeat_offset_sec: f64,
+}
+
+/// Tempo and beat grid of a mono signal (the song analysis). Safe from any thread.
+pub fn analyze_tempo(mono: &[f32], sample_rate: f64, beats_per_bar: i32) -> Result<TempoEstimate, EngineError> {
+    let mut buf = vec![0u8; 1024];
+    let mut required = 0usize;
+    // SAFETY: valid slice and buffer of the stated sizes.
+    let code = unsafe {
+        ffi::lp_analyze_tempo(
+            mono.as_ptr(),
+            mono.len() as i64,
+            sample_rate,
+            beats_per_bar,
+            buf.as_mut_ptr().cast(),
+            buf.len(),
+            &mut required,
+        )
+    };
+    match code {
+        ffi::LP_OK => {}
+        ffi::LP_ERR_INVALID_ARGUMENT => return Err(EngineError::InvalidArgument(": análisis de tempo".into())),
+        _ => return Err(EngineError::Internal("análisis de tempo".into())),
+    }
+    let text = CStr::from_bytes_until_nul(&buf).map_err(|e| EngineError::InvalidResponse(e.to_string()))?;
+    serde_json::from_str(&text.to_string_lossy()).map_err(|e| EngineError::InvalidResponse(e.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1012,5 +1087,29 @@ mod tests {
         engine.preload_songs(&[]).unwrap();
         let p = engine.song_status().unwrap().preload.unwrap();
         assert_eq!((p.state.as_str(), p.total), ("idle", 0));
+    }
+
+    #[test]
+    fn decodes_files_off_the_control_thread() {
+        let path = test_audio_dir().join("Pulse.wav");
+        let audio = std::thread::spawn(move || decode_file(&path, 44_100.0)).join().unwrap().unwrap();
+        assert_eq!(audio.sample_rate, 44_100.0);
+        assert_eq!(audio.left.len(), audio.right.len());
+        assert!(!audio.left.is_empty() && audio.left.iter().any(|v| v.abs() > 0.01));
+        // Resampling changes the length by the rate ratio.
+        let path = test_audio_dir().join("Pulse.wav");
+        let hi = decode_file(&path, 48_000.0).unwrap();
+        let ratio = hi.left.len() as f64 / audio.left.len() as f64;
+        assert!((ratio - 48_000.0 / 44_100.0).abs() < 0.001, "{ratio}");
+        assert!(matches!(decode_file(std::path::Path::new("no/such.wav"), 44_100.0), Err(EngineError::InvalidState(_))));
+    }
+
+    #[test]
+    fn tempo_of_a_click_track() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test-audio/song/Click.wav");
+        let audio = decode_file(&path, 44_100.0).unwrap();
+        let mono: Vec<f32> = audio.left.iter().zip(&audio.right).map(|(l, r)| 0.5 * (l + r)).collect();
+        let t = analyze_tempo(&mono, 44_100.0, 4).unwrap();
+        assert!(t.valid && (t.bpm - 96.0).abs() < 0.1, "{t:?}");
     }
 }

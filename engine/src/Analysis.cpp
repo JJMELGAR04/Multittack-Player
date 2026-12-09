@@ -835,6 +835,14 @@ Input prepareInput (const SongData& song, const std::vector<TrackRole>& roles)
     return in;
 }
 
+Input inputFromMono (const std::vector<float>& mono, double sampleRate)
+{
+    Input in;
+    in.sampleRate = analysisRate;
+    in.music = resampleMono (mono, sampleRate);
+    return in;
+}
+
 Tempo detectTempo (const Input& input, int beatsPerBar)
 {
     const auto onsets = computeFrames (input.music, onsetOrder);

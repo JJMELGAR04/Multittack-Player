@@ -4,6 +4,7 @@ members = [
     "apps/desktop/src-tauri",
     "crates/liveplayer-engine",
     "crates/liveplayer-db",
+    "crates/liveplayer-stems",
 ]
 
 [workspace.package]
@@ -21,3 +22,11 @@ tempfile = "3"
 [profile.release]
 codegen-units = 1
 lto = true
+
+# The stem separator does heavy DSP (STFT of whole songs): keep it optimised
+# in debug builds too, so development and E2E runs are not 10x slower.
+[profile.dev.package.liveplayer-stems]
+opt-level = 3
+
+[profile.dev.package.rustfft]
+opt-level = 3
