@@ -55,3 +55,8 @@ Visualizacion/
 
 # Installers built with npm run installer
 instaladores/
+
+# Stem separator runtime + models (large binaries; see tools/fetch-stem-separator.mjs)
+apps/desktop/src-tauri/resources/stems/*
+!apps/desktop/src-tauri/resources/stems/LEEME.txt
+!apps/desktop/src-tauri/resources/stems/DEMUCS_LICENSE.txt

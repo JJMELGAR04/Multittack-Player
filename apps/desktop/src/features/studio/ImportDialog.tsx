@@ -97,7 +97,8 @@ export function ImportDialog({ draft, peaks, previewReady, previewProgress, solo
       songKey: songKey || null,
       bpm,
       timeSignature: meter,
-      sourceArchive: draft.sourceKind === "zip" ? draft.sourcePath : null,
+      // A separated song remembers its source file: separating it again opens this song.
+      sourceArchive: draft.sourceKind === "zip" || draft.sourceKind === "separated" ? draft.sourcePath : null,
       tracks: rows.map((r) => ({ filePath: r.filePath, name: r.name.trim() || r.fileName, role: r.role })),
       });
     } finally {
@@ -116,7 +117,7 @@ export function ImportDialog({ draft, peaks, previewReady, previewProgress, solo
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold">Nueva canción</h2>
             <p className="truncate text-xs text-ink-400">
-              {draft.sourceKind === "zip" ? "Desde el zip" : "Desde"} {sourceName} · {rows.length} pistas
+              {draft.sourceKind === "zip" ? "Desde el zip" : draft.sourceKind === "separated" ? "Separada de" : "Desde"} {sourceName} · {rows.length} pistas
             </p>
           </div>
           <button type="button" onClick={onCancel} aria-label="Cancelar importación" className="text-ink-400 hover:text-ink-100">

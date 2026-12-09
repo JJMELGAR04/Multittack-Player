@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define LP_ENGINE_ABI_VERSION 8u
+#define LP_ENGINE_ABI_VERSION 9u
 
 typedef struct lp_engine lp_engine;
 
@@ -331,6 +331,33 @@ lp_result lp_engine_set_economy(lp_engine* engine, int32_t on);
 
 /** Snapshot of the transport. */
 lp_result lp_engine_get_transport(lp_engine* engine, lp_transport_state* out_state);
+
+/* ---- Offline tools (no engine instance, callable from any thread) ---- */
+
+/** Decoded audio owned by the engine; release it with lp_audio_free(). */
+typedef struct lp_audio {
+    float* left;
+    float* right; /* mono files: same samples as `left` (separate copy) */
+    int64_t frames;
+    double sample_rate;
+} lp_audio;
+
+/**
+ * Decodes a whole audio file (WAV, AIFF, MP3, FLAC, OGG) to stereo float at
+ * `sample_rate` (high-quality conversion; MP3 encoder/decoder delay removed,
+ * exactly as when a song is loaded). On failure returns an error code and
+ * writes a UTF-8 message into `error` (may be NULL).
+ */
+lp_result lp_decode_file(const char* path_utf8, double sample_rate, lp_audio* out, char* error, size_t error_capacity);
+void lp_audio_free(lp_audio* audio);
+
+/**
+ * Tempo and beat grid of a mono signal (same analysis used for songs).
+ * Writes JSON {"valid","bpm","confidence","beatOffsetSec","downbeatOffsetSec"}
+ * using the two-call pattern.
+ */
+lp_result lp_analyze_tempo(const float* mono, int64_t frames, double sample_rate, int32_t beats_per_bar, char* buffer,
+                           size_t capacity, size_t* out_required);
 
 #ifdef __cplusplus
 }

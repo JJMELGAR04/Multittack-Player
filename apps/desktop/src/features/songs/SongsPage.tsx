@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileArchive, Folder, Music, Pencil, PencilRuler, Play, Plus, Search, Trash2 } from "lucide-react";
+import { AudioLines, FileArchive, Folder, Music, Pencil, PencilRuler, Play, Plus, Search, Trash2 } from "lucide-react";
 import { backend, isNativeAvailable } from "@/lib/ipc/client";
-import type { LibrarySong } from "@/lib/ipc/types";
+import type { LibrarySong, StemStatus, TimeSignature } from "@/lib/ipc/types";
 import { formatBpm, formatTime } from "@/features/studio/model";
 import { ImportDialog } from "@/features/studio/ImportDialog";
 import { useStudio } from "@/features/studio/useStudio";
 import { pickSongFiles, useFileDrop } from "./importFiles";
+import { formatEta, SeparateDialog, STAGE_LABEL } from "./SeparateDialog";
+
+/** A song made by the separator remembers its source audio file (a zip means an import). */
+export function isSeparated(song: Pick<LibrarySong, "sourceArchive">): boolean {
+  return !!song.sourceArchive && !song.sourceArchive.toLowerCase().endsWith(".zip");
+}
 
 type SortKey = "title" | "recent" | "added" | "bpm" | "duration";
 
@@ -132,13 +138,51 @@ export function SongsPage() {
     void pickAndImport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
+  const engine = studio.status?.engine;
+  const previewReady = engine?.state === "ready" && !!engine.song && studio.status?.songId == null;
+
+  // ---- Stem separator ("Separar canción") ----
+  const [separateOpen, setSeparateOpen] = useState(false);
+  const [stems, setStems] = useState<StemStatus | null>(null);
+  const refreshStems = useCallback(() => {
+    if (!native) return;
+    backend.stemsStatus().then(setStems, () => undefined);
+  }, [native]);
+  useEffect(refreshStems, [refreshStems]);
+  const watching = separateOpen || !!stems?.running;
+  useEffect(() => {
+    if (!watching) return;
+    const id = window.setInterval(refreshStems, 1000);
+    return () => window.clearInterval(id);
+  }, [watching, refreshStems]);
+  // Finished: open the usual review dialog with the separated tracks.
+  const openStemDraft = studio.openImportDraft;
+  useEffect(() => {
+    const draft = stems?.draft;
+    if (!draft || stems?.running) return;
+    setStems((s) => (s ? { ...s, draft: null, stage: "" } : s));
+    setSeparateOpen(false);
+    setImported(null);
+    void backend.stemsDismiss().then(() => openStemDraft(draft));
+  }, [stems, openStemDraft]);
+  const startSeparation = useCallback(
+    async (path: string, timeSignature: TimeSignature) => {
+      try {
+        await backend.stemsDismiss();
+        await backend.stemsStart(path, timeSignature);
+      } catch (e) {
+        setStems((s) => (s ? { ...s, error: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) } : s));
+      }
+      refreshStems();
+    },
+    [refreshStems],
+  );
+  const cancelSeparation = () => void backend.stemsCancel().then(refreshStems);
   useEffect(() => {
     const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
     if (!env.TAURI_ENV_DEBUG) return;
-    (window as unknown as { __LIVEPLAYER_TEST__?: unknown }).__LIVEPLAYER_TEST__ = { startImport };
-  }, [startImport]);
-  const engine = studio.status?.engine;
-  const previewReady = engine?.state === "ready" && !!engine.song && studio.status?.songId == null;
+    (window as unknown as { __LIVEPLAYER_TEST__?: unknown }).__LIVEPLAYER_TEST__ = { startImport, startSeparation };
+  }, [startImport, startSeparation]);
 
   const shown = useMemo(() => sortSongs(filterSongs(songs ?? [], query), sort), [songs, query, sort]);
 
@@ -154,7 +198,9 @@ export function SongsPage() {
   };
 
   const remove = async (song: LibrarySong) => {
-    const own = song.sourceArchive
+    const own = isSeparated(song)
+      ? "Las pistas que creó el separador también se borrarán (tu archivo de audio original no se toca)."
+      : song.sourceArchive
       ? "Las pistas que se extrajeron del zip también se borrarán (el zip original no se toca)."
       : "Tus archivos de audio NO se borran: solo se quita la canción de la biblioteca.";
     if (!window.confirm(`¿Quitar «${song.title}» de la biblioteca?\n\n${own}`)) return;
@@ -182,12 +228,46 @@ export function SongsPage() {
         >
           <Plus size={16} /> Importar canción
         </button>
+        <button
+          type="button"
+          disabled={!native}
+          onClick={() => {
+            setSeparateOpen(true);
+            refreshStems();
+          }}
+          title="Separa una canción completa en batería, bajo, voz, guitarra, piano y otros, con click"
+          className="flex items-center gap-2 rounded-lg border border-info-500/60 bg-info-500/10 px-4 py-2 text-sm font-semibold text-info-400 hover:bg-info-500/20 disabled:opacity-40"
+        >
+          <AudioLines size={16} /> Separar canción
+        </button>
       </header>
 
       {hovering && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-info-500/10 text-xl font-semibold text-info-400 ring-4 ring-inset ring-info-500">
           Suelta el zip, la carpeta o los archivos de la canción
         </div>
+      )}
+      {separateOpen && (
+        <SeparateDialog status={stems} onStart={startSeparation} onCancelJob={cancelSeparation} onClose={() => setSeparateOpen(false)} />
+      )}
+      {!separateOpen && stems?.running && (
+        <p role="status" data-stems-banner className="mb-4 flex items-center gap-3 rounded-lg border border-info-500/40 bg-info-500/10 px-4 py-3 text-sm text-info-400">
+          <AudioLines size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            Separando «{stems.sourceName}»: {STAGE_LABEL[stems.stage].toLowerCase()} · {Math.round(stems.progress * 100)} % · {formatEta(stems.etaSec)}
+          </span>
+          <button type="button" onClick={() => setSeparateOpen(true)} className="rounded-md bg-info-500/20 px-2 py-1 text-xs font-semibold hover:bg-info-500/30">
+            Ver
+          </button>
+        </p>
+      )}
+      {!separateOpen && !stems?.running && stems?.error && (
+        <p role="alert" className="mb-4 flex items-center gap-3 rounded-lg border border-stop-500/50 bg-stop-500/10 px-4 py-3 text-sm text-stop-500">
+          No se pudo separar «{stems.sourceName}»: {stems.error}
+          <button type="button" onClick={() => void backend.stemsDismiss().then(refreshStems)} className="ml-auto text-xs text-ink-300 hover:text-ink-100">
+            Cerrar
+          </button>
+        </p>
       )}
       {studio.importDraft && (
         <ImportDialog
@@ -292,7 +372,9 @@ export function SongsPage() {
                       <RenameField song={s} onDone={(t) => void rename(s, t)} />
                     ) : (
                       <div className="flex items-center gap-2">
-                        {s.sourceArchive ? (
+                        {isSeparated(s) ? (
+                          <AudioLines size={14} className="shrink-0 text-info-400" aria-label="Separada con el separador" />
+                        ) : s.sourceArchive ? (
                           <FileArchive size={14} className="shrink-0 text-ink-400" aria-label="Importada de un zip" />
                         ) : (
                           <Folder size={14} className="shrink-0 text-ink-400" aria-label="Importada de archivos" />

@@ -38,6 +38,8 @@ struct Section
 /** Analysis role of each track (index-aligned with SongData::tracks). */
 enum class TrackRole { music, click, guide };
 
+/** Analysis input from one mono signal (any sample rate). */
+Input inputFromMono (const std::vector<float>& mono, double sampleRate);
 /** Empty `roles` = infer from the file names. */
 Input prepareInput (const SongData& song, const std::vector<TrackRole>& roles);
 /** Estimates BPM, beat phase and the first bar line (`beatsPerBar` beats per bar). */

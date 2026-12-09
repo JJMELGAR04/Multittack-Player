@@ -1,0 +1,15 @@
+[package]
+name = "liveplayer-stems"
+description = "LIVEPLAYER stem separator: Demucs (ONNX) inference, STFT and click generation"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+rustfft = "6.4"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+liveplayer-engine = { path = "../liveplayer-engine" }

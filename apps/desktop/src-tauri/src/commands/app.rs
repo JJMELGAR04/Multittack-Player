@@ -48,5 +48,6 @@ mod tests {
         assert!(l.license.contains("GNU AFFERO GENERAL PUBLIC LICENSE"));
         assert!(l.third_party.contains("JUCE"));
         assert!(l.third_party.contains("Aleksey Vaneev"));
+        assert!(l.third_party.contains("Demucs") && l.third_party.contains("ONNX Runtime"));
     }
 }

@@ -108,6 +108,7 @@ add_library(liveplayer_engine STATIC
     src/Limiter.h
     src/Analysis.cpp
     src/Analysis.h
+    src/OfflineTools.cpp
     ${r8brain_SOURCE_DIR}/r8bbase.cpp)
 
 target_include_directories(liveplayer_engine

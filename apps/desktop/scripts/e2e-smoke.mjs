@@ -3,7 +3,7 @@
 // Usage: node scripts/e2e-smoke.mjs <path-to-liveplayer-desktop.exe> <screenshot-dir>
 // (Windows only: relies on WebView2.)
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,37 @@ const testAudio = join(repoRoot, "test-audio");
 spawnSync(process.execPath, [join(repoRoot, "tools/generate-test-song.mjs"), testAudio], { stdio: "inherit" });
 const songFolder = join(testAudio, "song");
 const songZip = join(testAudio, "Prueba 96bpm.zip");
+
+/** Mixes the first `seconds` of 16-bit PCM WAV files into one stereo WAV. */
+function writeTestMix(files, seconds, out) {
+  const read = (f) => {
+    const b = readFileSync(f);
+    let pos = 12, channels = 2, data = null;
+    while (pos + 8 <= b.length) {
+      const id = b.toString("ascii", pos, pos + 4), size = b.readUInt32LE(pos + 4);
+      if (id === "fmt ") channels = b.readUInt16LE(pos + 10);
+      if (id === "data") data = b.subarray(pos + 8, pos + 8 + size);
+      pos += 8 + size + (size & 1);
+    }
+    return { channels, data };
+  };
+  const frames = 44100 * seconds;
+  const mix = new Float64Array(frames * 2);
+  for (const f of files) {
+    const { channels, data } = read(f);
+    const n = Math.min(frames, data.length / (2 * channels));
+    for (let i = 0; i < n; i++)
+      for (let c = 0; c < 2; c++) mix[i * 2 + c] += data.readInt16LE((i * channels + Math.min(c, channels - 1)) * 2) / 32768;
+  }
+  const peak = mix.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
+  const pcm = Buffer.alloc(frames * 4);
+  for (let i = 0; i < frames * 2; i++) pcm.writeInt16LE(Math.round((mix[i] / peak) * 0.8 * 32767), i * 2);
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(44100, 24); h.writeUInt32LE(44100 * 4, 28);
+  h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  writeFileSync(out, Buffer.concat([h, pcm]));
+}
 // Isolated database + library: the test never touches the user's songs.
 const dataDir = mkdtempSync(join(tmpdir(), "liveplayer-e2e-"));
 const PORT = 9333;
@@ -70,7 +101,7 @@ try {
   const text = await evaluate("document.body.innerText");
   check("isTauri() true (no 'fuera de la aplicación' banner)", !text.includes("fuera de la aplicación de escritorio"));
   check("engine_info: JUCE 9.0.5", text.includes("9.0.5"));
-  check("engine_info: ABI v8", text.includes("v8"));
+  check("engine_info: ABI v9", text.includes("v9"));
   const navText = await evaluate(`document.querySelector("header").innerText`);
   check("no development-phase labels in the app (nav shows only the version)", !/Fase/i.test(navText) && /v\d+\.\d+\.\d+/.test(navText) && !(await evaluate(`document.body.innerText.includes("Fase ")`)), navText.replace(/\s+/g, " ").slice(-30));
   check("audio_diagnostics: Windows Audio listed", text.includes("Windows Audio"));
@@ -285,6 +316,45 @@ try {
   await sleep(1500);
   const st3 = await invoke("studio_status");
   check("same zip again: opens the saved song, no duplicate", st3.songId === st2.songId && !(await evaluate(`!!document.querySelector("[role=dialog]")`)) && (await invoke("library_songs")).filter((x) => x.title === "Prueba").length === 1);
+  // ---- Phase 8: stem separator ("Separar canción") ----
+  {
+    await evaluate(`location.hash = "#/songs"`);
+    await waitFor(`!!window.__LIVEPLAYER_TEST__?.startSeparation && document.querySelector("h1")?.textContent === "Songs"`, "songs page separator");
+    const sep0 = await invoke("stems_status");
+    check("separator installed with the app (models + ONNX Runtime)", sep0.available, JSON.stringify({ available: sep0.available }));
+    // 20 s of the test song (drums + lead): long enough to find the tempo for the click.
+    const source = join(dataDir, "Prueba mezcla.wav");
+    writeTestMix([join(songFolder, "Drums.wav"), join(songFolder, "Lead.wav")], 20, source);
+    const t0 = Date.now();
+    await evaluate(`window.__LIVEPLAYER_TEST__.startSeparation(${JSON.stringify(source)}, "4/4")`);
+    await waitFor(`!!document.querySelector("[data-stems-banner]") || !!document.querySelector("[aria-label='Importar canción']")`, "separation running");
+    await waitFor(`!!document.querySelector("[aria-label='Importar canción']")`, "separated tracks in the import dialog", 600);
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    const rows = await evaluate(`[...document.querySelectorAll("[data-import-row]")].map(r => r.dataset.importRow).join(", ")`);
+    check("separated into click + 6 stems", rows === "Click.wav, Batería.wav, Bajo.wav, Voz.wav, Guitarra.wav, Piano.wav, Otros.wav", `${rows} (${secs} s)`);
+    const sepBpm = Number(await evaluate(`document.querySelector("[aria-label=BPM]").value`));
+    check("tempo detected for the click (96 BPM)", Math.abs(sepBpm - 96) < 0.5, String(sepBpm));
+    const header = await evaluate(`document.querySelector("[aria-label='Importar canción'] header").innerText`);
+    check("dialog says where the song came from", header.includes("Separada de Prueba mezcla.wav"), header);
+    check("every separated track already identified", !(await evaluate(`document.querySelector("[aria-label='Importar canción']").innerText`)).includes("sin identificar"));
+    await shot("06b-separated-import");
+    await evaluate(`[...document.querySelectorAll("button")].find(b => b.textContent.trim() === "Guardar canción").click()`);
+    await waitFor(`!document.querySelector("[aria-label='Importar canción']")`, "separated song saved");
+    const sepSong = (await invoke("library_songs")).find((x) => x.sourceArchive === source);
+    check("separated song in the library, linked to its source file", !!sepSong && sepSong.trackCount === 7, sepSong ? `${sepSong.title}, ${sepSong.trackCount} pistas` : "missing");
+    const rec = sepSong && (await invoke("studio_get_song", { songId: sepSong.id }));
+    const roles = rec ? rec.tracks.map((tr) => `${tr.name}:${tr.role}:${tr.bus}`).join(", ") : "";
+    check("roles and buses of the separated tracks", roles.includes("Click:click:monitor") && roles.includes("Batería:drums:main") && roles.includes("Voz:lead_vocal:main"), roles);
+    // Separating the same file again opens the saved song (no second wait).
+    await evaluate(`window.__LIVEPLAYER_TEST__.startSeparation(${JSON.stringify(source)}, "4/4")`);
+    await sleep(2500);
+    const stAgain = await invoke("studio_status");
+    check("same file again: opens the saved song, no new separation", stAgain.songId === sepSong?.id && !(await evaluate(`!!document.querySelector("[role=dialog]")`)), `song ${stAgain.songId}`);
+    const removed = sepSong ? await invoke("library_delete", { songId: sepSong.id }) : 0;
+    check("deleting it removes the separated files", removed === 7, `${removed} archivos`);
+    await invoke("studio_open_song", { songId: st2.songId }); // back to the zip song for the next steps
+  }
+
   await evaluate(`location.hash = "#/studio"`);
   await waitFor(`document.querySelector("h1")?.textContent === "Multitrack Studio"`, "studio again");
 

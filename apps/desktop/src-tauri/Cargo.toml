@@ -19,6 +19,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 liveplayer-engine = { path = "../../../crates/liveplayer-engine" }
 liveplayer-db = { path = "../../../crates/liveplayer-db" }
+liveplayer-stems = { path = "../../../crates/liveplayer-stems" }
 tauri-plugin-dialog = "2"
 zip = { version = "9.6.1", default-features = false, features = ["deflate"] }
 

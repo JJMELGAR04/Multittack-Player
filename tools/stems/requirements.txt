@@ -1,0 +1,8 @@
+# Only needed to (re)create the separator models from Meta's Demucs weights.
+# The app itself never needs Python.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.3.1
+demucs==4.0.1
+onnx==1.16.1
+onnxruntime==1.18.1
+numpy==1.26.4

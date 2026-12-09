@@ -443,7 +443,7 @@ export interface ImportFile {
 }
 
 export interface ImportDraft {
-  sourceKind: "zip" | "folder" | "files";
+  sourceKind: "zip" | "folder" | "files" | "separated";
   sourcePath: string | null;
   extractedDir: string | null;
   suggestedTitle: string;
@@ -467,4 +467,18 @@ export interface ImportCommit {
   timeSignature: TimeSignature;
   sourceArchive: string | null;
   tracks: ImportTrack[];
+}
+
+/** "Separar canción": background stem separation (Demucs, on this computer). */
+export interface StemStatus {
+  /** Models and ONNX Runtime are installed with the app. */
+  available: boolean;
+  running: boolean;
+  stage: "" | "decode" | "drums" | "instruments" | "click" | "write" | "done";
+  progress: number;
+  elapsedSec: number;
+  etaSec: number | null;
+  sourceName: string;
+  error: string | null;
+  draft: ImportDraft | null;
 }

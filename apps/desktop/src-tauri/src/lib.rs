@@ -44,6 +44,7 @@ pub fn run() {
             }
             app.manage(Mutex::new(db));
             app.manage(commands::studio::CurrentSong::default());
+            app.manage(commands::stems::StemJob::default());
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
@@ -115,6 +116,10 @@ pub fn run() {
             commands::import::studio_import_preview,
             commands::import::studio_import_commit,
             commands::import::studio_import_cancel,
+            commands::stems::stems_status,
+            commands::stems::stems_start,
+            commands::stems::stems_cancel,
+            commands::stems::stems_dismiss,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LIVEPLAYER");

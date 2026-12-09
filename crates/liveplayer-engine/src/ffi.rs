@@ -3,7 +3,7 @@
 
 use std::ffi::{c_char, c_int};
 
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 
 #[repr(C)]
 pub struct lp_engine {
@@ -126,4 +126,26 @@ unsafe extern "C" {
     pub fn lp_engine_set_master_gain(engine: *mut lp_engine, gain: f64) -> lp_result;
     pub fn lp_engine_set_tempo_ratio(engine: *mut lp_engine, ratio: f64) -> lp_result;
     pub fn lp_engine_get_transport(engine: *mut lp_engine, out_state: *mut lp_transport_state) -> lp_result;
+}
+
+#[repr(C)]
+pub struct lp_audio {
+    pub left: *mut f32,
+    pub right: *mut f32,
+    pub frames: i64,
+    pub sample_rate: f64,
+}
+
+unsafe extern "C" {
+    pub fn lp_decode_file(path_utf8: *const c_char, sample_rate: f64, out: *mut lp_audio, error: *mut c_char, error_capacity: usize) -> lp_result;
+    pub fn lp_audio_free(audio: *mut lp_audio);
+    pub fn lp_analyze_tempo(
+        mono: *const f32,
+        frames: i64,
+        sample_rate: f64,
+        beats_per_bar: i32,
+        buffer: *mut c_char,
+        capacity: usize,
+        out_required: *mut usize,
+    ) -> lp_result;
 }
